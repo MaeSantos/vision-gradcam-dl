@@ -28,7 +28,7 @@
 ## Overview
 
 - **Architecture ablation:** [`models.py`](src/vision_gradcam/models.py) compares a 3-stage `BaselineCNN` (53K parameters) against a `CompactSEResNet` (399K parameters) with residual skip connections and Squeeze-and-Excitation channel attention blocks while preserving a `7×7` final conv map for spatial Grad-CAM localization.
-- **Post-hoc temperature scaling:** [`calibration.py`](src/vision_gradcam/calibration.py) fits a single scalar temperature $T$ on validation logits via bounded 1D NLL minimization (Guo et al., ICML 2017) to align confidence scores with empirical accuracy.
+- **Post-hoc temperature scaling:** [`calibration.py`](src/vision_gradcam/calibration.py) fits a single scalar temperature `T` on validation logits via bounded 1D NLL minimization (Guo et al., ICML 2017) to align confidence scores with empirical accuracy.
 - **Grad-CAM saliency:** [`gradcam.py`](src/vision_gradcam/gradcam.py) registers PyTorch forward/backward hooks on the final residual stage to generate upsampled class-discriminative heatmaps and RGB overlays for both correct predictions and error analysis.
 - **ONNX FP32 & Static QDQ INT8 deployment:** [`export_onnx.py`](src/vision_gradcam/export_onnx.py) exports the trained model to ONNX FP32, runs static QDQ INT8 quantization calibrated on validation images, checks logit parity and accuracy retention, and profiles single-image (`bs=1`) and batch (`bs=32`) CPU latency.
 
@@ -47,12 +47,12 @@ flowchart LR
 
 Trained on Fashion-MNIST (8 epochs, AdamW + CosineAnnealingLR, label smoothing = 0.05, affine + RandomErasing augmentation) and evaluated on the full 10,000-image official test set:
 
-| Architecture | Parameters | Best Val Acc | Test Acc | Macro F1 | Learned Temp ($T$) | Uncal ECE | Cal ECE | Uncal NLL | Cal NLL | Brier |
+| Architecture | Parameters | Best Val Acc | Test Acc (10k) | Macro F1 | Learned Temp (T) | Uncal ECE | Cal ECE | Uncal NLL | Cal NLL | Brier |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **`se_resnet`** | 399,058 | **90.05%** | **89.45%** | **0.8935** | 0.7938 | 0.0290 | **0.0144** | 0.3144 | **0.3007** | **0.1537** |
 | `baseline_cnn` | 53,362 | 84.70% | 83.96% | 0.8360 | 0.7422 | 0.0571 | 0.0065 | 0.4646 | 0.4395 | 0.2251 |
 
-Adding residual skip connections and SE channel attention lifts test accuracy by **+5.49 percentage points** over the plain CNN baseline. Because label smoothing slightly softens raw probabilities, temperature scaling learns $T < 1$ (`0.7938`), cutting test ECE in half (`0.0290 -> 0.0144`) and lowering NLL (`0.3144 -> 0.3007`) without altering accuracy.
+Adding residual skip connections and SE channel attention lifts test accuracy by **+5.49 percentage points** over the plain CNN baseline. Because label smoothing slightly softens raw probabilities, temperature scaling learns `T = 0.7938`, cutting test ECE in half (`0.0290 -> 0.0144`) and lowering NLL (`0.3144 -> 0.3007`) without altering accuracy.
 
 ![Training Curves and Reliability Diagram](reports/figures/training_and_calibration.png)
 
@@ -60,9 +60,9 @@ Adding residual skip connections and SE channel attention lifts test accuracy by
 
 ## ONNX FP32 vs INT8 Deployment
 
-Benchmark of the champion `se_resnet` on CPU comparing PyTorch FP32, ONNX Runtime FP32, and Static QDQ INT8 quantization (`eval_samples = 2,000`):
+Benchmark of the champion `se_resnet` on CPU comparing PyTorch FP32, ONNX Runtime FP32, and Static QDQ INT8 quantization across a 2,000-image test slice:
 
-| Runtime | File Size (KB) | Test Accuracy | Max Logit Diff vs PyTorch | Batch=1 p50 (ms) | Batch=1 p95 (ms) | Batch=32 p50 (ms) | Batch=32 p95 (ms) |
+| Runtime | File Size (KB) | Parity Acc (n=2k) | Max Logit Diff vs PyTorch | Batch=1 p50 (ms) | Batch=1 p95 (ms) | Batch=32 p50 (ms) | Batch=32 p95 (ms) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | PyTorch FP32 | 1,592.4 | 90.70% | 0.000000 | 3.24 | 3.70 | 15.40 | 16.63 |
 | ONNX Runtime FP32 | 1,575.5 | 90.70% | 0.000003 | 0.57 | 0.69 | **8.38** | **9.08** |
